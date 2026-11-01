@@ -4,10 +4,10 @@
 __copyright__ = "Copyright (c) 2024 STAIR. All Rights Reserved."
 __email__ = "info@stair.ch"
 
-from typing import Callable, Awaitable
-from datetime import datetime, time, timedelta
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
+from datetime import datetime, time, timedelta
 
 ONE_DAY_IN_SECONDS = 24 * 3600
 
@@ -28,11 +28,13 @@ class AioSchedule:
         """Run a coroutine daily at a specific time"""
 
         async def _implement() -> None:
+            next_run = datetime.combine(datetime.now().date(), at)
             while True:
-                time_until = cls._diff(at, datetime.now().time())
-                if time_until <= 0:
-                    time_until += ONE_DAY_IN_SECONDS
-                await asyncio.sleep(time_until)
+                while next_run <= datetime.now():
+                    next_run += timedelta(days=1)
+
+                while (remaining := (next_run - datetime.now()).total_seconds()) > 0:
+                    await asyncio.sleep(remaining)
                 await func()
 
         asyncio.create_task(_implement())
