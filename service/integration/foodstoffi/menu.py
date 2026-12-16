@@ -24,12 +24,12 @@ from db.datamodels.announcement import AnnouncementType
 from integration.discord.stan import Stan
 from integration.discord.persona import PersonaSender, Persona
 
-URL = "https://app.food2050.ch/de/zfv/hslu,standort-rotkreuz/hslu-iandw/mittagsverpflegung/menu/weekly"  # pylint: disable=line-too-long
+URL = "https://app.food2050.ch/de/zfv/hslu~standort-rotkreuz/hslu-iandw/menu/week/mittagsverpflegung"  # pylint: disable=line-too-long
 
 
 _RSC_CHUNK = re.compile(r"self\.__next_f\.push\((.*)\)", re.DOTALL)
 _RSC_REF = re.compile(r"\$([0-9a-f]+):(.+)")
-_MENU_CATEGORY_KEY = '"menuCategory":'
+_MENU_CATEGORY_KEY = '"menuChannel":'
 
 
 _PERSONA = Persona.get("Chef Stan-dwich", Persona.default())
@@ -73,7 +73,7 @@ class Dish:  # pylint: disable=too-many-instance-attributes
     _allergens: list[str] = field(default_factory=list)
 
     @classmethod
-    def from_dict(cls, value: JDict, category: str) -> Dish | None:
+    def from_dict(cls, value: JDict, category: str, item_id: str, slug: str) -> Dish | None:
         """Create a recipe from a dictionary"""
         if not value:
             return None
@@ -83,20 +83,18 @@ class Dish:  # pylint: disable=too-many-instance-attributes
 
         return cls(
             typename=value.ensure("__typename", str),
-            id=value.ensure("id", str),
+            id=item_id,
             category=category,
-            is_balanced=value.chain().ensure(
-                "stats.food2050HealthRating.isBalanced", bool
-            ),
+            is_balanced=value.chain().ensure("stats.legacyHealthRating.isBalanced", bool),
             title=value.ensure("name", str),
             description=value.ensure("description", str),
             climate_prediction=value.chain()
-            .ensure("stats.food2050climateImpact.rating", str)
+            .ensure("stats.legacyClimateImpact.rating", str)
             .lower(),
-            slug=value.ensure("slug", str),
+            slug=slug,
             _allergens=[
-                JDict(allergen).chain().ensure("allergen.externalId", str)
-                for allergen in value.ensure("allergens", list)
+                JDict(a).ensure("externalId", str)
+                for a in value.ensure("allergens", list)
             ],
             is_vegan=value.ensure("isVegan", bool),
             is_vegetarian=value.ensure("isVegetarian", bool),
@@ -127,7 +125,7 @@ class Dish:  # pylint: disable=too-many-instance-attributes
         elif self.is_vegetarian:
             tags.append("🌿 Vegetarian")
         if self.is_balanced:
-            tags.append("⚖️ Balanced")
+            tags.append("⚖ Balanced")
         if self.climate_prediction:
             tags.append(f" 🌍 {self.climate_prediction.title()} Climate Impact")
         if self.allergens:
@@ -151,7 +149,12 @@ class MenuItem:
         item = cls(
             typename=value.ensure("__typename", str),
             date=date,
-            recipe=Dish.from_dict(value.ensureCast("dish", JDict), category),
+            recipe=Dish.from_dict(
+                value.ensureCast("served", JDict),
+                category,
+                value.ensure("id", str),
+                value.ensure("addressSlug", str),
+           ),
         )
         if not item.recipe:
             return None
@@ -202,7 +205,7 @@ class Menu:
         return cls(
             typename=value.ensure("__typename", str),
             id=value.ensure("id", str),
-            note=value.ensure("note", str),
+            note=value.chain().ensure("calendar.week.info.0.info", str),
             categories=[
                 CanteenDay.from_dict(category)
                 for category in value.chain()
