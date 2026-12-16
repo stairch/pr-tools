@@ -125,7 +125,7 @@ class Dish:  # pylint: disable=too-many-instance-attributes
         elif self.is_vegetarian:
             tags.append("🌿 Vegetarian")
         if self.is_balanced:
-            tags.append("⚖ Balanced")
+            tags.append("⚖️ Balanced")
         if self.climate_prediction:
             tags.append(f" 🌍 {self.climate_prediction.title()} Climate Impact")
         if self.allergens:
